@@ -1,0 +1,229 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated student profile storing Gmail identity metadata.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "StudyGuideDoc": {
+      "title": "StudyGuideDoc",
+      "description": "Persisted lecture study guide including dynamic topics, textbook-grade revision notes, flashcards, 20-question quiz, and 3x mastery streak progress.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["audio", "video", "transcript", "youtube"]
+        },
+        "sourceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "durationOrLength": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "lectureContext": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "topics": {
+          "type": "array",
+          "description": "2 to 50 dynamically extracted lecture topics."
+        },
+        "revisionNotes": {
+          "type": "object",
+          "description": "In-depth structured revision notes including executive overview, learning objectives, detailed sections, glossary, cheat sheet, and pitfalls."
+        },
+        "flashcards": {
+          "type": "array",
+          "description": "Up to 40 interactive flashcards with review status."
+        },
+        "quiz": {
+          "type": "array",
+          "description": "20 multiple-choice questions for the active practice round."
+        },
+        "quizRound": {
+          "type": "integer",
+          "description": "Current quiz generation round (starts at 1)."
+        },
+        "perfectSetsCompleted": {
+          "type": "integer",
+          "description": "Count of distinct 20/20 perfect rounds completed for this lecture."
+        },
+        "lastMasteredRound": {
+          "type": "integer",
+          "description": "Highest quizRound for which a 20/20 mastery credit was awarded (0 if none)."
+        },
+        "masteredBadgeUnlocked": {
+          "type": "boolean",
+          "description": "Unlocked when perfectSetsCompleted reaches 3 or more."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "subject",
+        "sourceType",
+        "sourceLabel",
+        "durationOrLength",
+        "lectureContext",
+        "topics",
+        "revisionNotes",
+        "flashcards",
+        "quiz",
+        "quizRound",
+        "perfectSetsCompleted",
+        "lastMasteredRound",
+        "masteredBadgeUnlocked",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MarginNote": {
+      "title": "MarginNote",
+      "description": "Personal student highlight or margin annotation linked to a specific study guide.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "guideId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sectionRef": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "highlightText": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "highlightColor": {
+          "type": "string",
+          "enum": ["amber", "indigo", "emerald", "rose"]
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "guideId",
+        "sectionRef",
+        "highlightColor",
+        "content",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile owned strictly by the authenticated user."
+    },
+    "/users/{userId}/studyGuides/{guideId}": {
+      "schema": { "$ref": "#/entities/StudyGuideDoc" },
+      "description": "Student's saved lecture study guides, flashcard progress, and quiz mastery streaks."
+    },
+    "/users/{userId}/studyGuides/{guideId}/marginNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/MarginNote" },
+      "description": "Personal margin annotations and highlights attached to a study guide."
+    }
+  }
+}

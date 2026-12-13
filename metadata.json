@@ -1,0 +1,6 @@
+{
+  "name": "Study Strategist - Video Lecture Summarizer",
+  "description": "Transform video lectures, audio recordings, and transcripts into structured topic breakdowns, scannable revision notes, and interactive practice quizzes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

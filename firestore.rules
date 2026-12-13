@@ -1,0 +1,231 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Entity 1: UserProfile Validation Blueprint
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 254
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Entity 2: StudyGuideDoc Validation Blueprint
+    function isValidStudyGuide(data, userId, guideId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'subject', 'sourceType', 'sourceLabel',
+          'durationOrLength', 'lectureContext', 'topics', 'revisionNotes',
+          'flashcards', 'quiz', 'quizRound', 'perfectSetsCompleted',
+          'lastMasteredRound', 'masteredBadgeUnlocked', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'subject', 'sourceType', 'sourceLabel',
+          'sourceUrl', 'durationOrLength', 'lectureContext', 'topics',
+          'revisionNotes', 'flashcards', 'quiz', 'quizRound',
+          'perfectSetsCompleted', 'lastMasteredRound', 'masteredBadgeUnlocked',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == guideId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 140
+        && data.sourceType is string && data.sourceType in ['audio', 'video', 'transcript', 'youtube']
+        && data.sourceLabel is string && data.sourceLabel.size() >= 1 && data.sourceLabel.size() <= 300
+        && (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 500))
+        && data.durationOrLength is string && data.durationOrLength.size() >= 1 && data.durationOrLength.size() <= 100
+        && data.lectureContext is string && data.lectureContext.size() >= 1 && data.lectureContext.size() <= 20000
+        && data.topics is list && data.topics.size() >= 1 && data.topics.size() <= 50
+        && data.topics[0] is map
+        && data.revisionNotes is map
+        && data.flashcards is list && data.flashcards.size() <= 40
+        && (data.flashcards.size() == 0 || data.flashcards[0] is map)
+        && data.quiz is list && data.quiz.size() >= 1 && data.quiz.size() <= 25
+        && data.quiz[0] is map
+        && data.quizRound is int && data.quizRound >= 1 && data.quizRound <= 1000
+        && data.perfectSetsCompleted is int && data.perfectSetsCompleted >= 0 && data.perfectSetsCompleted <= 1000
+        && data.lastMasteredRound is int && data.lastMasteredRound >= 0 && data.lastMasteredRound <= data.quizRound
+        && data.masteredBadgeUnlocked is bool
+        && data.masteredBadgeUnlocked == (data.perfectSetsCompleted >= 3)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Entity 3: MarginNote Validation Blueprint
+    function isValidMarginNote(data, userId, guideId, noteId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'guideId', 'sectionRef', 'highlightColor', 'content', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'guideId', 'sectionRef', 'highlightText', 'highlightColor', 'content', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == noteId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.guideId is string && data.guideId == guideId && isValidId(data.guideId)
+        && data.sectionRef is string && data.sectionRef.size() >= 1 && data.sectionRef.size() <= 140
+        && (!('highlightText' in data) || (data.highlightText is string && data.highlightText.size() <= 600))
+        && data.highlightColor is string && data.highlightColor in ['amber', 'indigo', 'emerald', 'rose']
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 3000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Collection 1: /users/{userId} (Strict PII isolation, owner-only)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+
+      allow delete: if false;
+
+      // Collection 2: /users/{userId}/studyGuides/{guideId}
+      match /studyGuides/{guideId} {
+        allow get: if isValidId(userId)
+          && isValidId(guideId)
+          && isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(guideId)
+          && isValidStudyGuide(incoming(), userId, guideId)
+          && incoming().quizRound == 1
+          && incoming().perfectSetsCompleted == 0
+          && incoming().lastMasteredRound == 0
+          && incoming().masteredBadgeUnlocked == false
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(guideId)
+          && isValidStudyGuide(incoming(), userId, guideId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action 1: Update flashcard mastery/review status
+            incoming().diff(existing()).affectedKeys().hasOnly(['flashcards', 'updatedAt'])
+            // Action 2: Regenerate a new 20-question round
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['quiz', 'quizRound', 'updatedAt'])
+              && incoming().quizRound == existing().quizRound + 1
+            )
+            // Action 3: Record a distinct 20/20 mastery streak completion
+            || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['perfectSetsCompleted', 'lastMasteredRound', 'masteredBadgeUnlocked', 'updatedAt'])
+              && incoming().perfectSetsCompleted == existing().perfectSetsCompleted + 1
+              && incoming().lastMasteredRound == existing().quizRound
+              && incoming().lastMasteredRound > existing().lastMasteredRound
+            )
+            // Action 4: Rename study guide
+            || incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt'])
+          )
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(guideId)
+          && existing().ownerId == request.auth.uid;
+
+        // Collection 3: /users/{userId}/studyGuides/{guideId}/marginNotes/{noteId}
+        match /marginNotes/{noteId} {
+          allow get: if isValidId(userId)
+            && isValidId(guideId)
+            && isValidId(noteId)
+            && isOwner(userId)
+            && existing().ownerId == request.auth.uid;
+
+          allow list: if isOwner(userId)
+            && existing().ownerId == request.auth.uid;
+
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(guideId)
+            && isValidId(noteId)
+            && isValidMarginNote(incoming(), userId, guideId, noteId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && get(/databases/$(database)/documents/users/$(userId)/studyGuides/$(guideId)).data.ownerId == request.auth.uid;
+
+          allow update: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(guideId)
+            && isValidId(noteId)
+            && isValidMarginNote(incoming(), userId, guideId, noteId)
+            && existing().ownerId == request.auth.uid
+            && incoming().id == existing().id
+            && incoming().ownerId == existing().ownerId
+            && incoming().guideId == existing().guideId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['sectionRef', 'highlightText', 'highlightColor', 'content', 'updatedAt'])
+            && get(/databases/$(database)/documents/users/$(userId)/studyGuides/$(guideId)).data.ownerId == request.auth.uid;
+
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(guideId)
+            && isValidId(noteId)
+            && existing().ownerId == request.auth.uid;
+        }
+      }
+    }
+  }
+}
